@@ -137,6 +137,8 @@ export class ChartCanvas {
       nameDisplayFormat,
       birthSymbol: settings.birthSymbol,
       deathSymbol: settings.deathSymbol,
+      colorSet: settings.colorSet,
+      showBadges: settings.showBadges,
       palette,
       boxWidth,
       boxHeight,

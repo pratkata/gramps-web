@@ -123,6 +123,11 @@ const descendantsSetting = (key, defaultValue) => ({
 })
 
 const fanColors = {
+  line: 'Ancestral Lines',
+  gps_status: 'GPS Proof Status',
+  project: 'Special Projects',
+  region: 'Origin Region',
+  problems: 'Problem Alerts',
   nEvents: 'Number of events',
   nNotes: 'Number of notes',
   birthYear: 'Birth year',
@@ -214,7 +219,15 @@ export const chartDefinitions = {
       rules: treeRules(grampsId, ancestors + 1, 2, branches),
       extend: treeExtend,
     }),
-    render: ({grampsId, values, data, canEdit, appState, expanded}) => html`
+    render: ({
+      grampsId,
+      values,
+      data,
+      canEdit,
+      appState,
+      expanded,
+      colorSet,
+    }) => html`
       <grampsjs-tree-chart
         ancestors
         grampsId=${grampsId}
@@ -222,6 +235,7 @@ export const chartDefinitions = {
         nDesc="2"
         ?vertical=${values.orientation === 'vertical'}
         nameDisplayFormat=${values.nameDisplayFormat}
+        colorSet=${colorSet || 'sex'}
         ?canEdit="${canEdit}"
         .data=${data}
         .expanded=${expanded}
@@ -244,7 +258,15 @@ export const chartDefinitions = {
       rules: treeRules(grampsId, 2, descendants + 1, branches),
       extend: treeExtend,
     }),
-    render: ({grampsId, values, data, canEdit, appState, expanded}) => html`
+    render: ({
+      grampsId,
+      values,
+      data,
+      canEdit,
+      appState,
+      expanded,
+      colorSet,
+    }) => html`
       <grampsjs-tree-chart
         descendants
         grampsId=${grampsId}
@@ -252,6 +274,7 @@ export const chartDefinitions = {
         nDesc=${values.descendants + 1}
         ?vertical=${values.orientation === 'vertical'}
         nameDisplayFormat=${values.nameDisplayFormat}
+        colorSet=${colorSet || 'sex'}
         ?canEdit="${canEdit}"
         .data=${data}
         .expanded=${expanded}
@@ -276,7 +299,15 @@ export const chartDefinitions = {
       rules: treeRules(grampsId, ancestors + 1, descendants + 1, branches),
       extend: treeExtend,
     }),
-    render: ({grampsId, values, data, canEdit, appState, expanded}) => html`
+    render: ({
+      grampsId,
+      values,
+      data,
+      canEdit,
+      appState,
+      expanded,
+      colorSet,
+    }) => html`
       <grampsjs-tree-chart
         ancestors
         descendants
@@ -285,6 +316,7 @@ export const chartDefinitions = {
         nDesc=${values.descendants + 1}
         ?vertical=${values.orientation === 'vertical'}
         nameDisplayFormat=${values.nameDisplayFormat}
+        colorSet=${colorSet || 'sex'}
         ?canEdit="${canEdit}"
         .data=${data}
         .expanded=${expanded}
@@ -318,10 +350,11 @@ export const chartDefinitions = {
       // The chart also shows other parent families, such as adoptive parents
       extend: `${treeExtend},parent_family_list`,
     }),
-    render: ({grampsId, values, data, canEdit, appState}) => html`
+    render: ({grampsId, values, data, canEdit, appState, colorSet}) => html`
       <grampsjs-relationship-chart
         grampsId=${grampsId}
         nameDisplayFormat=${values.nameDisplayFormat}
+        colorSet=${colorSet || 'sex'}
         ?canEdit="${canEdit}"
         .data=${data}
         .appState="${appState}"
@@ -342,13 +375,14 @@ export const chartDefinitions = {
       rules: treeRules(grampsId, ancestors + 1, 2),
       extend: treeExtend,
     }),
-    render: ({grampsId, values, data, appState, state}) => html`
+    render: ({grampsId, values, data, appState, state, colorSet}) => html`
       <grampsjs-fan-chart
         grampsId=${grampsId}
         depth=${values.ancestors + 1}
         .data=${data}
         .appState="${appState}"
-        color="${state.color ?? ''}"
+        color="${state.color ||
+        (colorSet && colorSet !== 'sex' ? colorSet : '')}"
         nameDisplayFormat=${values.nameDisplayFormat}
       >
       </grampsjs-fan-chart>

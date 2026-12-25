@@ -10,6 +10,7 @@ import {
 import {joinWithTransitions, transitionColor} from './animatedJoin.js'
 import {invertFrame, placeArc, relateFanLayouts} from './layout/fanLayout.js'
 import {categoricalColors, categoricalOther, chartPalette} from './palette.js'
+import {getColorSetLegend, resolvePersonColor} from './colorSets.js'
 import {LegendCategorical, LegendColorBar, isHoverDevice} from './util.js'
 import {chartNameDisplayFormat, fireEvent} from '../util.js'
 
@@ -17,6 +18,11 @@ import {chartNameDisplayFormat, fireEvent} from '../util.js'
 // person, and `type` says how values are mapped to colours.
 export const fanColorModes = {
   default: {},
+  line: {type: 'mapped', colorSetId: 'line'},
+  gps_status: {type: 'mapped', colorSetId: 'gps_status'},
+  project: {type: 'mapped', colorSetId: 'project'},
+  region: {type: 'mapped', colorSetId: 'region'},
+  problems: {type: 'mapped', colorSetId: 'problems'},
   nEvents: {
     type: 'count',
     fct: person => person?.event_ref_list?.length,
@@ -177,6 +183,21 @@ function colorScheme(nodes, color, palette, otherLabel) {
       },
       opacity: 0.5,
       legend: countLegend(palette),
+    }
+  }
+  if (mode.type === 'mapped') {
+    const legendData = getColorSetLegend(mode.colorSetId, people, palette).map(
+      ({label, color: swatch}) => ({label, color: swatch})
+    )
+    return {
+      fill: node =>
+        resolvePersonColor(node.person, mode.colorSetId, palette).color,
+      opacity: 0.45,
+      legend: legend =>
+        LegendCategorical(legend, legendData, {
+          opacity: 0.55,
+          textColor: palette.legendText,
+        }),
     }
   }
   if (mode.type === 'category') {

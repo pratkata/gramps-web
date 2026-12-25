@@ -5,6 +5,11 @@ import {
   colorAddPersonButtons,
 } from './addPersonButton.js'
 import {chartPalette} from './palette.js'
+import {
+  DEFAULT_COLOR_SET,
+  getPersonBadges,
+  resolvePersonColor,
+} from './colorSets.js'
 import {isHoverDevice} from './util.js'
 import {SYMBOL_SETS, SYMBOL_SET_DEFAULT} from '../symbols.js'
 
@@ -31,11 +36,12 @@ function clipString(s, length) {
 // Appends the visible part of a person card, centred on each node of the
 // selection. `profile(d)` returns the person's profile, and `imageUrl(d)`
 // returns the URL of their image or an empty string. Colours come from
-// `palette`.
+// `palette` and the selected `colorSet`.
 export function appendPersonCard(
   nodes,
   {
     profile,
+    person = d => d?.person ?? d,
     imageUrl = () => '',
     boxWidth = 190,
     boxHeight = 90,
@@ -43,6 +49,8 @@ export function appendPersonCard(
     nameDisplayFormat = chartNameDisplayFormat.surnameThenGiven,
     birthSymbol = SYMBOL_SETS[SYMBOL_SET_DEFAULT].birthSymbol,
     deathSymbol = SYMBOL_SETS[SYMBOL_SET_DEFAULT].deathSymbol,
+    colorSet = DEFAULT_COLOR_SET,
+    showBadges = true,
     palette = chartPalette,
   }
 ) {
@@ -54,7 +62,13 @@ export function appendPersonCard(
 
   nodes
     .append('rect')
-    .attr('fill', d => palette.sex[profile(d)?.sex] ?? palette.sex.U)
+    .attr('class', 'card-color-stripe')
+    .attr('fill', d => {
+      if (colorSet === DEFAULT_COLOR_SET) {
+        return palette.sex[profile(d)?.sex] ?? palette.sex.U
+      }
+      return resolvePersonColor(person(d), colorSet, palette).color
+    })
     .attr('x', left - 4)
     .attr('y', top + 0.5)
     .attr('width', 24)
@@ -110,6 +124,34 @@ export function appendPersonCard(
       .attr('paint-order', 'stroke')
       .text(d => clipString(line.text(profile(d)), boxWidth - textPadding(d)))
   })
+
+  if (showBadges) {
+    nodes.each(function (d) {
+      const badges = getPersonBadges(person(d), palette)
+      if (badges.length === 0) {
+        return
+      }
+      const card = select(this)
+      badges.forEach((badge, idx) => {
+        const g = card
+          .append('g')
+          .attr('class', `card-badge card-badge-${badge.kind}`)
+          .attr(
+            'transform',
+            `translate(${left + boxWidth - 13 - idx * 20}, ${top + 13})`
+          )
+        g.append('title').text(badge.title)
+        g.append('circle').attr('r', 8).attr('fill', badge.color)
+        g.append('text')
+          .attr('text-anchor', 'middle')
+          .attr('dominant-baseline', 'central')
+          .attr('font-size', badge.label.length > 1 ? 8 : 9)
+          .attr('font-weight', 700)
+          .attr('fill', '#ffffff')
+          .text(badge.label)
+      })
+    })
+  }
 
   nodes
     .filter(d => imageUrl(d))
@@ -199,8 +241,8 @@ export function setPersonCardInteraction(
 // The inputs each card was last drawn with
 const cardInputs = local()
 
-// Draws the card of each node whose person, image, name format or palette
-// changed since its card was last drawn. The data of each node has a
+// Draws the card of each node whose person, image, name format, color set or
+// palette changed since its card was last drawn. The data of each node has a
 // `person`, and each node has a `.person-card` group for the card.
 export function drawChangedCards(
   nodes,
@@ -209,6 +251,8 @@ export function drawChangedCards(
     nameDisplayFormat,
     birthSymbol,
     deathSymbol,
+    colorSet = DEFAULT_COLOR_SET,
+    showBadges = true,
     palette = chartPalette,
     boxWidth,
     boxHeight,
@@ -222,6 +266,8 @@ export function drawChangedCards(
       nameDisplayFormat,
       birthSymbol,
       deathSymbol,
+      colorSet,
+      showBadges,
       palette,
     }
     const previous = cardInputs.get(this)
@@ -241,12 +287,15 @@ export function drawChangedCards(
   cards.selectChildren().remove()
   appendPersonCard(cards, {
     profile: d => d.person?.profile,
+    person: d => d.person,
     imageUrl: getImageUrl,
     boxWidth,
     boxHeight,
     nameDisplayFormat,
     birthSymbol,
     deathSymbol,
+    colorSet,
+    showBadges,
     palette,
   })
 }

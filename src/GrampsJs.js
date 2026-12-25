@@ -6,6 +6,7 @@ import {LitElement, css, html} from 'lit'
 import {installMediaQueryWatcher} from 'pwa-helpers/media-query.js'
 import {installRouter} from 'pwa-helpers/router.js'
 import {
+  apiGetTokens,
   getSettings,
   getTreeConfig,
   getTreeId,
@@ -790,6 +791,11 @@ export class GrampsJs extends LitElement {
           this.setPermissions()
           return
         }
+        const bridge = data.data?.local_bridge
+        if (bridge?.auto_login && !getTreeId()) {
+          this._autoLoginLocalBridge(bridge)
+          return
+        }
         if (!getTreeId()) {
           this.setPermissions()
           this.loadingState = LOADING_STATE_NO_TREE
@@ -802,6 +808,24 @@ export class GrampsJs extends LitElement {
         this._loadLinkedPerson()
       }
     })
+  }
+
+  async _autoLoginLocalBridge(bridge) {
+    const tokenRes = await apiGetTokens('local', '')
+    if ('error' in tokenRes) {
+      this._showError(tokenRes.error)
+      this.loadingState = LOADING_STATE_UNAUTHORIZED
+      return
+    }
+    if (!getSettings().homePerson && bridge.default_home_person) {
+      this.appState.updateSettings(
+        {homePerson: bridge.default_home_person},
+        true
+      )
+    }
+    this._setReady()
+    this._loadHomePersonInfo()
+    this._loadLinkedPerson()
   }
 
   _checkApiVersion() {

@@ -14,19 +14,26 @@ import '@material/web/select/filled-select.js'
 import '@material/web/select/select-option.js'
 
 import {
+  mdiAccountDetailsOutline,
   mdiArrowLeft,
   mdiChevronRight,
   mdiCog,
+  mdiDatabaseOutline,
   mdiFamilyTree,
   mdiFitToScreen,
   mdiHomeAccount,
+  mdiPalette,
   mdiPencil,
   mdiTargetAccount,
 } from '@mdi/js'
+import '@material/web/chips/input-chip.js'
+import '@material/web/menu/menu.js'
+import '@material/web/menu/menu-item.js'
 import {GrampsjsView} from './GrampsjsView.js'
 import {GrampsjsStaleDataMixin} from '../mixins/GrampsjsStaleDataMixin.js'
 import '../components/GrampsjsFormSelectObject.js'
 import '../components/GrampsjsIcon.js'
+import '../components/GrampsjsLifeSummaryDrawer.js'
 import '../components/GrampsjsPillToggle.js'
 import '../components/GrampsjsDownloadButton.js'
 import '../components/GrampsjsTooltip.js'
@@ -37,7 +44,20 @@ import {
   chartSettingValues,
   clampSettingValue,
 } from './treeChartDefinitions.js'
-import {fireEvent, isKeyEventInInput} from '../util.js'
+import {
+  __APIHOST__,
+  clearMediaCaches,
+  storeAuthToken,
+  storeRefreshToken,
+  ACCESS_TOKEN_EXPIRY_MS,
+} from '../api.js'
+import {
+  COLOR_SETS,
+  DEFAULT_COLOR_SET,
+  getColorSetLegend,
+  getColorSetMeta,
+} from '../charts/colorSets.js'
+import {fireEvent, isKeyEventInInput, menuSelectionHandler} from '../util.js'
 import {chartTransitionDuration, formatChartName} from '../charts/util.js'
 import {renderPersonAvatar} from '../components/personListUtils.js'
 import {iconButtonColorStyles, listAvatarStyles} from '../SharedStyles.js'
@@ -249,6 +269,108 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
           width: 6em;
         }
 
+        #selected-person-row {
+          position: absolute;
+          top: 60px;
+          left: 0;
+          z-index: 1;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        #selected-person {
+          position: static;
+        }
+
+        #btn-life-summary {
+          height: 44px;
+          padding: 0 14px;
+          border: none;
+          border-radius: 22px;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          background-color: var(--md-sys-color-surface-container-low);
+          color: var(--grampsjs-body-font-color);
+          font: inherit;
+          font-size: 13px;
+          font-weight: 500;
+          cursor: pointer;
+        }
+
+        #btn-life-summary:hover {
+          background-color: var(--md-sys-color-surface-container);
+        }
+
+        #color-legend {
+          position: absolute;
+          bottom: 20px;
+          left: 16px;
+          z-index: 1;
+          max-width: 240px;
+          padding: 8px 12px;
+          border-radius: 12px;
+          background-color: var(--md-sys-color-surface-container-low);
+          border: 1px solid var(--md-sys-color-outline-variant);
+          font-size: 12px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        .legend-title {
+          font-weight: 600;
+          font-size: 11px;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+          color: var(--grampsjs-text-secondary-color);
+          margin-bottom: 2px;
+        }
+
+        .legend-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .legend-swatch {
+          width: 11px;
+          height: 11px;
+          border-radius: 3px;
+          flex: none;
+        }
+
+        .legend-label {
+          flex: 1;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .legend-count {
+          color: var(--grampsjs-text-secondary-color);
+          font-size: 11px;
+        }
+
+        .legend-hold-note {
+          margin-top: 4px;
+          padding-top: 4px;
+          border-top: 1px solid var(--md-sys-color-outline-variant);
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 11px;
+          color: var(--grampsjs-text-secondary-color);
+        }
+
+        .legend-dashed-line {
+          width: 18px;
+          border-top: 2px dashed #d97706;
+          flex: none;
+        }
+
         md-fab {
           position: fixed;
           bottom: 32px;
@@ -267,6 +389,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       _expanded: {type: Object},
       _editMode: {type: Boolean},
       _chartState: {type: Object},
+      _summaryOpen: {type: Boolean},
     }
   }
 
@@ -290,6 +413,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._selectedPerson = undefined
     this._editMode = false
     this._chartState = {}
+    this._summaryOpen = false
     // The timers of number settings waiting to be saved, by setting key
     this._settingTimers = new Map()
     this._boundSelectPerson = this._selectPerson.bind(this)
@@ -308,6 +432,10 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   get settingValues() {
     return chartSettingValues(this.definition, this.appState?.settings)
+  }
+
+  get colorSet() {
+    return this.appState?.settings?.treeChartColorSet ?? DEFAULT_COLOR_SET
   }
 
   get chartState() {
@@ -463,8 +591,17 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         <div id="chart" @pedigree:expand-branch=${this._expandBranch}>
           ${this.renderChart()}
         </div>
-        ${this.renderSelectedPerson()}
+        ${this.renderSelectedPerson()} ${this.renderColorLegend()}
       </div>
+      <grampsjs-life-summary-drawer
+        ?open=${this._summaryOpen}
+        grampsId=${this.grampsId}
+        .selectedPerson=${this._selectedPerson}
+        .appState="${this.appState}"
+        @life-summary:close=${() => {
+          this._summaryOpen = false
+        }}
+      ></grampsjs-life-summary-drawer>
       ${editable && this.appState.permissions.canEdit && !this._editMode
         ? this.renderFab()
         : ''}
@@ -532,6 +669,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         appState: this.appState,
         state: this._chartState,
         expanded: this._expanded,
+        colorSet: this.colorSet,
       })
     )
     if (!definition.editable) {
@@ -586,7 +724,9 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       >
       <span class="divider"></span>
       ${this.definition.zoomable ? this.renderViewportControls() : ''}
+      ${this.chart !== 'fan' ? this.renderColorSetControls() : ''}
       ${this.definition.renderControls?.(this) ?? ''}
+      ${this.renderDatasetSwitcher()}
       <span class="divider"></span>
       ${this.definition.exportable ? this.renderExportControls() : ''}
       <md-icon-button
@@ -627,9 +767,164 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     `
   }
 
+  renderColorSetControls() {
+    const active = getColorSetMeta(this.colorSet)
+    const openMenu = () => {
+      this.renderRoot.querySelector('#colorset-menu').open = true
+    }
+    const setColorSet = value => {
+      this.appState.updateSettings({treeChartColorSet: value}, false)
+      this.setChartState({color: ''})
+    }
+    return html`
+      <md-input-chip
+        id="btn-colorset"
+        label="${this._(active.label)}"
+        @click=${openMenu}
+        @remove=${e => {
+          e.preventDefault()
+          setColorSet(DEFAULT_COLOR_SET)
+        }}
+      >
+        <svg viewBox="0 0 24 24" slot="icon">
+          <path d="${mdiPalette}" />
+        </svg>
+      </md-input-chip>
+      <grampsjs-tooltip for="btn-colorset" .appState="${this.appState}"
+        >${this._('Color set')}</grampsjs-tooltip
+      >
+      <span style="position: relative">
+        <md-menu
+          id="colorset-menu"
+          anchor="btn-colorset"
+          positioning="popover"
+          skip-restore-focus
+          @close-menu=${menuSelectionHandler(item =>
+            setColorSet(item.dataset.value)
+          )}
+        >
+          ${COLOR_SETS.map(
+            cs => html`
+              <md-menu-item data-value="${cs.id}">
+                <div slot="headline">${this._(cs.label)}</div>
+              </md-menu-item>
+            `
+          )}
+        </md-menu>
+      </span>
+    `
+  }
+
+  renderDatasetSwitcher() {
+    const bridge = this.appState?.dbInfo?.local_bridge
+    const trees = bridge?.available_trees
+    if (!Array.isArray(trees) || trees.length < 2) {
+      return ''
+    }
+    const active = trees.find(t => t.id === bridge.active_tree) ?? trees[0]
+    const openMenu = () => {
+      this.renderRoot.querySelector('#dataset-menu').open = true
+    }
+    return html`
+      <md-input-chip
+        id="btn-dataset"
+        label="${active.id} (${active.count})"
+        @click=${openMenu}
+      >
+        <svg viewBox="0 0 24 24" slot="icon">
+          <path d="${mdiDatabaseOutline}" />
+        </svg>
+      </md-input-chip>
+      <grampsjs-tooltip for="btn-dataset" .appState="${this.appState}"
+        >${this._('Switch dataset')}</grampsjs-tooltip
+      >
+      <span style="position: relative">
+        <md-menu
+          id="dataset-menu"
+          anchor="btn-dataset"
+          positioning="popover"
+          skip-restore-focus
+          @close-menu=${menuSelectionHandler(item =>
+            this._switchDataset(item.dataset.value)
+          )}
+        >
+          ${trees.map(
+            tree => html`
+              <md-menu-item data-value="${tree.id}">
+                <div slot="headline">${tree.label} (${tree.count})</div>
+              </md-menu-item>
+            `
+          )}
+        </md-menu>
+      </span>
+    `
+  }
+
+  async _switchDataset(treeId) {
+    if (
+      !treeId ||
+      treeId === this.appState?.dbInfo?.local_bridge?.active_tree
+    ) {
+      return
+    }
+    const resp = await fetch(`${__APIHOST__}/api/bridge/select-tree`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({tree: treeId}),
+    })
+    if (!resp.ok) {
+      return
+    }
+    const data = await resp.json()
+    this.appState.auth.unpinTree()
+    storeAuthToken(data.access_token, Date.now() + ACCESS_TOKEN_EXPIRY_MS)
+    storeRefreshToken(data.refresh_token)
+    clearMediaCaches()
+    if (data.default_home_person) {
+      this.appState.updateSettings({homePerson: data.default_home_person}, true)
+    }
+    this._summaryOpen = false
+    this._data = []
+    this._dataUrl = ''
+    fireEvent(this, 'db:changed', {})
+    this._navigate(this.chart, data.default_home_person || '')
+  }
+
+  renderColorLegend() {
+    if (this.chart === 'fan' || this.colorSet === DEFAULT_COLOR_SET) {
+      return ''
+    }
+    const entries = getColorSetLegend(this.colorSet, this._data)
+    if (entries.length === 0) {
+      return ''
+    }
+    const meta = getColorSetMeta(this.colorSet)
+    return html`
+      <div id="color-legend" role="region" aria-label="${this._(meta.label)}">
+        <div class="legend-title">${this._(meta.label)}</div>
+        ${entries.slice(0, 9).map(
+          entry => html`
+            <div class="legend-row">
+              <span
+                class="legend-swatch"
+                style="background-color: ${entry.color}"
+              ></span>
+              <span class="legend-label">${entry.label}</span>
+              <span class="legend-count">${entry.count}</span>
+            </div>
+          `
+        )}
+        <div class="legend-hold-note">
+          <span class="legend-dashed-line"></span>
+          <span>${this._('Evidentiary hold')}</span>
+        </div>
+      </div>
+    `
+  }
+
   // The selected person, with the avatar of person lists, their name in the
   // chart's name display format and their Gramps ID, as a link to
-  // their page
+  // their page, plus the modular Life Summary drawer button
   renderSelectedPerson() {
     const profile = this._selectedPerson?.profile
     if (!profile) {
@@ -637,26 +932,44 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     }
     const name = formatChartName(profile, this.settingValues.nameDisplayFormat)
     return html`
-      <a
-        id="selected-person"
-        href="/${this._selectedPersonPath}"
-        aria-label="${this._('Person Details')}: ${name}"
-      >
-        <span class="avatar"
-          >${renderPersonAvatar(this._selectedPerson, profile.sex)}</span
+      <div id="selected-person-row">
+        <a
+          id="selected-person"
+          href="/${this._selectedPersonPath}"
+          aria-label="${this._('Person Details')}: ${name}"
         >
-        <span class="text">
-          <span class="name">${name}</span>
-          <span class="gramps-id">${this._selectedPerson.gramps_id}</span>
-        </span>
-        <grampsjs-icon
-          class="chevron"
-          path="${mdiChevronRight}"
-          color="currentColor"
-          height="20"
-          width="20"
-        ></grampsjs-icon>
-      </a>
+          <span class="avatar"
+            >${renderPersonAvatar(this._selectedPerson, profile.sex)}</span
+          >
+          <span class="text">
+            <span class="name">${name}</span>
+            <span class="gramps-id">${this._selectedPerson.gramps_id}</span>
+          </span>
+          <grampsjs-icon
+            class="chevron"
+            path="${mdiChevronRight}"
+            color="currentColor"
+            height="20"
+            width="20"
+          ></grampsjs-icon>
+        </a>
+        <button
+          id="btn-life-summary"
+          type="button"
+          aria-label="${this._('Life Summary')}"
+          @click=${() => {
+            this._summaryOpen = !this._summaryOpen
+          }}
+        >
+          <grampsjs-icon
+            path="${mdiAccountDetailsOutline}"
+            color="currentColor"
+            height="20"
+            width="20"
+          ></grampsjs-icon>
+          <span>${this._('Life Summary')}</span>
+        </button>
+      </div>
       <grampsjs-tooltip for="selected-person" .appState="${this.appState}"
         >${this._('Person Details')}</grampsjs-tooltip
       >

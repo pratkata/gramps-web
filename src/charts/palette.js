@@ -20,6 +20,9 @@ export const chartPalette = {
   fanNoValue: 'var(--grampsjs-color-shade-220)',
   fanText: 'var(--grampsjs-body-font-color-70)',
   legendText: 'var(--grampsjs-body-font-color)',
+  holdLink: '#d97706',
+  problemWarning: '#d97706',
+  problemError: '#c62828',
 }
 
 // Colours of categories, such as matches or event types, in a fixed order.
@@ -56,4 +59,7 @@ export const exportPalette = {
   fanNoValue: '#dcdcdc',
   fanText: '#4d4d4d',
   legendText: '#333333',
+  holdLink: '#d97706',
+  problemWarning: '#d97706',
+  problemError: '#c62828',
 }

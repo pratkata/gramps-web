@@ -36,6 +36,7 @@ class GrampsjsTreeChart extends GrampsjsChartBase {
       vertical: {type: Boolean},
       expanded: {type: Object},
       nameDisplayFormat: {type: String},
+      colorSet: {type: String},
       canEdit: {type: Boolean},
     }
   }
@@ -47,6 +48,7 @@ class GrampsjsTreeChart extends GrampsjsChartBase {
     this.nDesc = 5
     this.gapX = 30
     this.vertical = false
+    this.colorSet = 'sex'
     // The handles of the people who show one more generation
     this.expanded = new Set()
     this._chart = new TreeChart()
@@ -143,6 +145,7 @@ class GrampsjsTreeChart extends GrampsjsChartBase {
       bboxWidth: this.containerWidth,
       bboxHeight: this.containerHeight,
       nameDisplayFormat: this.nameDisplayFormat,
+      colorSet: this.colorSet || 'sex',
       ...getSymbols(this.appState.settings, s => this._(s)),
       canEdit: this.canEdit,
       duration: chartTransitionDuration(),

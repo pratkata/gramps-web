@@ -6,6 +6,7 @@ import {
 } from './chartButton.js'
 import {ChartCanvas, place} from './ChartCanvas.js'
 import {roundedPath, sameX} from './connectors.js'
+import {isHoldRelation} from './colorSets.js'
 import {treeLayoutDefaults} from './layout/treeLayout.js'
 
 const {boxWidth, boxHeight} = treeLayoutDefaults
@@ -269,7 +270,17 @@ export class TreeChart extends ChartCanvas {
 
   styleLinks(links, palette) {
     this._links.attr('stroke', palette.link).attr('stroke-width', 1.5)
-    links.attr('stroke-dasharray', link => (isBirth(link) ? null : '6 4'))
+    links
+      .attr('stroke-dasharray', link => (isBirth(link) ? null : '6 4'))
+      .attr('stroke', link =>
+        isHoldRelation(link.relation) ? palette.holdLink : null
+      )
+      .attr('stroke-width', link =>
+        isHoldRelation(link.relation) ? 1.75 : null
+      )
+      .attr('data-hold', link =>
+        isHoldRelation(link.relation) ? 'true' : null
+      )
   }
 
   drawExtras(nodes, options) {

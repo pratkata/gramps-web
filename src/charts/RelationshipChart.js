@@ -1,5 +1,6 @@
 import {ChartCanvas, place} from './ChartCanvas.js'
 import {cornerRadius, roundedPath, sameX} from './connectors.js'
+import {isHoldRelation} from './colorSets.js'
 import {
   appendFamilyMarker,
   familyMarkerPosition,
@@ -213,11 +214,23 @@ export class RelationshipChart extends ChartCanvas {
 
   styleLinks(links, palette) {
     this._links.attr('stroke', palette.link).attr('stroke-width', 1.5)
-    links.attr('stroke-dasharray', link =>
-      (link.kind === 'child' && link.relation !== 'Birth') || link.dashed
-        ? '6 4'
-        : null
-    )
+    links
+      .attr('stroke-dasharray', link =>
+        (link.kind === 'child' && link.relation !== 'Birth') || link.dashed
+          ? '6 4'
+          : null
+      )
+      .attr('stroke', link =>
+        link.kind === 'child' && isHoldRelation(link.relation)
+          ? palette.holdLink
+          : null
+      )
+      .attr('stroke-width', link =>
+        link.kind === 'child' && isHoldRelation(link.relation) ? 1.75 : null
+      )
+      .attr('data-hold', link =>
+        link.kind === 'child' && isHoldRelation(link.relation) ? 'true' : null
+      )
   }
 
   // Family markers are small, so they are redrawn on every update. The
